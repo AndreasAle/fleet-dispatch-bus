@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fleet Dispatch Jakarta</title>
+<meta name="claude:search" content="A city bus dispatch dashboard in Indonesian on an offline map of Jakarta, with animated buses driving real street corridors, stopping at bus stops and boarding passengers. Pick a bus to follow its route timeline, check the driver roster and seat capacity, and update trips or swap drivers. Similar to transit operations and bus tracking tools.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f4f6f9;color:#1b2430;height:100vh;display:flex;flex-direction:column;font-size:13px}
+header{display:flex;align-items:center;gap:24px;padding:10px 18px;background:#fff;border-bottom:1px solid #e3e7ee}
+.logo{font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px}
+nav button{background:none;border:0;padding:8px 12px;font:inherit;color:#5b6676;cursor:pointer;border-radius:6px}
+nav button.on{color:#d62828;background:#fdecec;font-weight:600}
+.clock{margin-left:auto;color:#5b6676;font-variant-numeric:tabular-nums}
+main{flex:1;display:flex;min-height:0}
+.view{display:none;flex:1;min-height:0}.view.on{display:flex}
+aside{width:300px;background:#fff;border-right:1px solid #e3e7ee;display:flex;flex-direction:column}
+aside h2{font-size:15px;padding:14px 14px 6px}
+.search{margin:0 14px 8px;padding:8px 10px;border:1px solid #dfe4ec;border-radius:8px;font:inherit}
+.filters{display:flex;gap:6px;padding:0 14px 10px;flex-wrap:wrap}
+.filters button{border:1px solid #dfe4ec;background:#fff;border-radius:20px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.filters button.on{background:#1b2430;color:#fff;border-color:#1b2430}
+.list{overflow:auto;flex:1}
+.veh{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid #f0f2f6;cursor:pointer}
+.veh:hover{background:#f7f9fc}.veh.sel{background:#fdecec}
+.veh b{display:block}.veh small{color:#7a8494}
+.busi{flex:none;width:52px;height:26px}
+.veh.moving .busi .wh{animation:spin .6s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+.rt{display:inline-block;color:#fff;font-weight:700;border-radius:4px;padding:0 5px;margin-right:4px;font-size:11px}
+.badge{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.s0{background:#e6f7ee;color:#11834a}.s1{background:#fff4e0;color:#b26b00}.s2{background:#eef0f4;color:#5b6676}
+.mapwrap{flex:1;position:relative;display:flex;flex-direction:column;min-width:0}
+svg#map{flex:1;width:100%;min-height:0;background:#a9cfe9;display:block}
+.chip{position:absolute;top:12px;left:12px;background:#fff;padding:6px 12px;border-radius:8px;box-shadow:0 2px 8px #0002;font-weight:600}
+.legend{position:absolute;top:12px;right:12px;background:#fff;padding:8px 12px;border-radius:8px;box-shadow:0 2px 8px #0002;font-size:12px;display:flex;gap:10px;align-items:center}
+.legend span{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.ring{animation:pulse 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{from{transform:scale(.6);opacity:.7}to{transform:scale(2.2);opacity:0}}
+.pop{animation:rise 1.4s ease-out forwards}
+@keyframes rise{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-22px)}}
+.stopdot.active{animation:blink 1s ease-in-out infinite}
+@keyframes blink{50%{fill:#ffd166}}
+.detail{background:#fff;border-top:1px solid #e3e7ee;padding:14px 18px}
+.drow{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.drow .k{color:#7a8494;font-size:11px}.drow .v{font-weight:600}
+.btn{background:#d62828;color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn.ghost{background:#fff;color:#1b2430;border:1px solid #dfe4ec}
+.stages{display:flex;margin-top:14px;position:relative}
+.stages:before{content:"";position:absolute;top:6px;left:6px;right:6px;height:3px;background:#e3e7ee}
+.stages .bar{position:absolute;top:6px;left:6px;height:3px;background:#d62828}
+.stg{flex:1;position:relative;font-size:11px;color:#7a8494}
+.stg:before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid #d0d6df;margin-bottom:6px;position:relative;z-index:1}
+.stg.done:before{border-color:#d62828;background:#d62828}.stg.done{color:#1b2430}
+.stg.now:before{box-shadow:0 0 0 5px #d6282833}
+.stg:last-child{flex:0;white-space:nowrap}
+.mini{position:absolute;left:0;top:-3px;width:22px;transition:left .2s linear;z-index:2}
+.roster{flex:1;padding:22px;overflow:auto}
+.roster h2{font-size:20px;margin-bottom:4px}.roster p{color:#7a8494;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px #0001}
+th{text-align:left;font-size:11px;color:#7a8494;font-weight:600;padding:10px 14px;background:#fafbfd;border-bottom:1px solid #e3e7ee}
+td{padding:12px 14px;border-bottom:1px solid #f0f2f6;vertical-align:middle}
+.av{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-weight:700;font-size:11px;margin-right:8px;vertical-align:middle}
+.cap{width:110px;height:6px;background:#eef0f4;border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:6px}
+.cap i{display:block;height:100%;background:#d62828;transition:width .4s}
+.link{color:#d62828;cursor:pointer;background:none;border:0;font:inherit;font-weight:600}
+.modal{position:fixed;inset:0;background:#0f172a66;display:none;place-items:center;z-index:9}
+.modal.on{display:grid}
+.card{background:#fff;border-radius:14px;width:420px;max-width:94vw;padding:22px;box-shadow:0 20px 50px #0004}
+.card h3{font-size:17px;margin-bottom:4px}.card .sub{color:#7a8494;margin-bottom:16px}
+label{display:block;font-size:12px;color:#5b6676;margin:10px 0 4px}
+select,input,textarea{width:100%;padding:9px 10px;border:1px solid #dfe4ec;border-radius:8px;font:inherit}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);background:#1b2430;color:#fff;padding:10px 16px;border-radius:8px;transition:.3s;z-index:10}
+.toast.on{transform:translateX(-50%)}
+@media(prefers-reduced-motion:reduce){.ring,.wh,.stopdot{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="26" height="20" viewBox="0 0 52 26"><rect x="2" y="2" width="48" height="18" rx="4" fill="#d62828"/><rect x="6" y="5" width="30" height="7" rx="1.5" fill="#fff"/><rect x="39" y="5" width="8" height="11" rx="1.5" fill="#fff"/><circle cx="13" cy="21" r="4" fill="#1b2430"/><circle cx="38" cy="21" r="4" fill="#1b2430"/></svg>Fleet</div>
+  <nav><button class="on" data-v="dispatch">Dispatch</button><button data-v="drivers">Sopir</button></nav>
+  <div class="clock" id="clock"></div>
+</header>
+<main>
+  <section class="view on" id="dispatch">
+    <aside>
+      <h2>Armada bus</h2>
+      <input class="search" id="q" placeholder="Cari bus, koridor, sopir…">
+      <div class="filters" id="filters"><button class="on" data-f="all">Semua</button><button data-f="0">Jalan</button><button data-f="1">Di halte</button><button data-f="2">Ditahan</button></div>
+      <div class="list" id="list"></div>
+    </aside>
+    <div class="mapwrap">
+      <svg id="map" viewBox="-60 -40 940 780" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="chip">Jakarta · peta offline</div>
+      <div class="legend"><span style="background:#d62828"></span>Bus<span style="background:#fff;border:2px solid #1b2430"></span>Halte<span style="background:#11834a"></span>Terminal</div>
+      <div class="detail" id="detail"></div>
+    </div>
+  </section>
+  <section class="view" id="drivers">
+    <div class="roster">
+      <h2>Daftar sopir</h2><p>Sopir yang bertugas, jumlah penumpang, dan kursi yang masih kosong.</p>
+      <table><thead><tr><th>Sopir</th><th>Bus</th><th>Koridor</th><th>Status</th><th>Shift</th><th>Okupansi</th><th>Kursi kosong</th><th></th></tr></thead><tbody id="roster"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="modal"><form class="card" id="trip">
+  <h3>Ubah perjalanan</h3><div class="sub" id="tripSub"></div>
+  <label for="fDriver">Sopir</label><select name="driver" id="fDriver"></select>
+  <div class="grid2">
+    <div><label for="fPri">Layanan</label><select name="priority" id="fPri"><option>Reguler</option><option>Ekspres</option><option>Terbatas</option></select></div>
+    <div><label for="fDwell">Berhenti di halte (detik)</label><input name="dwell" id="fDwell" type="number" min="1" max="10" step="0.5"></div>
+  </div>
+  <label for="fNotes">Catatan dispatcher</label><textarea name="notes" id="fNotes" rows="2" placeholder="Instruksi tambahan untuk sopir"></textarea>
+  <div class="actions"><button type="button" class="btn ghost" id="cancel">Batal</button><button class="btn">Simpan</button></div>
+</form></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const caps={Tunggal:60,Gandeng:90,'Bus Kecil':30};
+const drivers=[
+ {name:'Budi Santoso',shift:'05:00–13:00'},{name:'Siti Rahma',shift:'05:30–13:30'},{name:'Agus Wijaya',shift:'06:00–14:00'},
+ {name:'Dewi Lestari',shift:'07:00–15:00'},{name:'Rizky Pratama',shift:'10:00–18:00'},{name:'Putri Ananda',shift:'13:00–21:00'}];
+// Koridor mengikuti jalan utama Jakarta (disederhanakan)
+const lines=[
+ {no:'1',name:'Blok M – Kota',color:'#d62828',type:'Gandeng',pts:[[380,600],[395,500],[415,380],[425,300],[420,200],[405,110]],
+  stops:['Blok M','Senayan','Bundaran HI','Monas','Harmoni','Kota Tua']},
+ {no:'2',name:'Pulo Gadung – Monas',color:'#f77f00',type:'Tunggal',pts:[[770,300],[680,285],[580,265],[500,262],[440,295]],
+  stops:['Pulo Gadung','Pramuka','Senen','Gambir','Monas']},
+ {no:'3',name:'Kalideres – Monas',color:'#2a9d8f',type:'Tunggal',pts:[[10,250],[100,255],[190,262],[300,275],[410,295]],
+  stops:['Kalideres','Pesakih','Grogol','Roxy','Monas']},
+ {no:'4',name:'Pulo Gadung – Dukuh Atas',color:'#7b2cbf',type:'Bus Kecil',pts:[[770,310],[720,390],[610,430],[510,400],[425,370]],
+  stops:['Pulo Gadung','Pemuda','Kampung Melayu','Manggarai','Dukuh Atas']},
+ {no:'9',name:'Pinang Ranti – Pluit',color:'#1d6fd6',type:'Gandeng',pts:[[740,590],[680,545],[540,520],[420,470],[270,410],[200,265],[190,110]],
+  stops:['Pinang Ranti','Cawang','Pancoran','Semanggi','Slipi','Grogol','Pluit']},
+ {no:'10',name:'Tanjung Priok – Cawang',color:'#e9a100',type:'Tunggal',pts:[[720,95],[745,200],[770,305],[745,430],[685,540]],
+  stops:['Tanjung Priok','Sunter','Pulo Gadung','Jatinegara','Cawang']}];
+const buses=lines.map((l,i)=>({id:i,code:'B '+(7021+i*14)+' TJ',line:l,kind:l.type,driver:i,route:l.pts,color:l.color,
+ pax:Math.round(caps[l.type]*(.3+.08*i)),status:i===5?2:0,t:i*.12,speed:.000038+(i%3)*.000006,dwellMs:2500,priority:'Reguler',nextStop:1,wait:0}));
+let sel=0,filter='all';
+
+// ---- map
+const map=$('#map');
+function el(t,a,p=map){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+const land='M-400,90 L-60,95 C40,80 120,100 220,85 C300,70 360,95 440,80 C520,65 600,90 680,72 C760,60 820,85 880,75 L1300,80 L1300,1200 L-400,1200Z';
+el('defs',{}).innerHTML=`<clipPath id="land"><path d="${land}"/></clipPath>`;
+el('path',{d:land,fill:'#eef1ea',stroke:'#9fb796','stroke-width':2});
+const parks=el('g',{'clip-path':'url(#land)'});
+el('rect',{x:395,y:255,width:70,height:70,rx:6,fill:'#cfe3bd'},parks); // Medan Merdeka
+el('ellipse',{cx:350,cy:470,rx:42,ry:26,fill:'#cfe3bd'},parks); // GBK Senayan
+el('ellipse',{cx:470,cy:690,rx:70,ry:34,fill:'#cfe3bd'},parks); // Ragunan
+el('ellipse',{cx:620,cy:110,rx:55,ry:18,fill:'#cfe3bd'},parks); // Ancol
+const streets=el('g',{'clip-path':'url(#land)',stroke:'#fff'});
+for(let x=-380;x<1300;x+=34)el('line',{x1:x,y1:40,x2:x+8,y2:740,'stroke-width':x%136===-40?4:1.5},streets);
+for(let y=100;y<1200;y+=30)el('line',{x1:-400,y1:y,x2:1300,y2:y-6,'stroke-width':y%120===100?4:1.5},streets);
+el('rect',{x:120,y:170,width:640,height:470,rx:120,fill:'none',stroke:'#f4c97a','stroke-width':7,'clip-path':'url(#land)'}); // tol lingkar dalam
+el('path',{d:'M520,740 C510,640 560,560 540,470 C525,400 470,360 470,300 C470,220 430,160 420,90',fill:'none',stroke:'#8fc3e6','stroke-width':6,'clip-path':'url(#land)'}); // Ciliwung
+// Monas
+const mon=el('g',{transform:'translate(430,290)'});
+el('rect',{x:-9,y:-4,width:18,height:6,fill:'#7a8494'},mon);el('path',{d:'M-3,-4 L-2,-38 L2,-38 L3,-4Z',fill:'#9aa3af'},mon);el('path',{d:'M-4,-38 C-4,-46 4,-46 4,-38Z',fill:'#e9b200'},mon);
+[['Teluk Jakarta',300,40],['Kota Tua',350,135],['Ancol',590,105],['Tanjung Priok',740,125],['Pluit',120,120],['Cengkareng',20,185],['Grogol',150,300],
+ ['Monas',445,250],['Menteng',470,350],['Senayan',300,505],['Kebayoran Baru',300,560],['Kemang',460,600],['Jatinegara',620,470],['Kelapa Gading',700,250],['Cawang',700,580],['Ragunan',430,700],['Pulo Gadung',780,345]]
+ .forEach(([t,x,y])=>{const w=t.startsWith('Teluk');const e=el('text',{x,y,'font-size':w?16:12,fill:w?'#4f7ea3':'#8a9488','font-weight':600,'font-style':w?'italic':'normal'});e.textContent=t});
+const gR=el('g',{}),gS=el('g',{}),gV=el('g',{});
+// top-down bus icon pointing up
+function busTop(g,color){
+ el('rect',{x:-8,y:-19,width:16,height:38,rx:4,fill:color,stroke:'#fff','stroke-width':2},g);
+ el('rect',{x:-5.5,y:-16,width:11,height:6,rx:1.5,fill:'#cfe8ff'},g);
+ for(let k=0;k<4;k++)el('rect',{x:-5,y:-7+k*6,width:10,height:3,rx:1,fill:'#00000025'},g);
+ el('rect',{x:-6,y:14,width:12,height:3,rx:1,fill:'#00000040'},g);
+ el('circle',{cx:-5,cy:-19,r:1.6,fill:'#fff7b0'},g);el('circle',{cx:5,cy:-19,r:1.6,fill:'#fff7b0'},g);
+}
+const segLens=r=>r.slice(1).map((p,i)=>Math.hypot(p[0]-r[i][0],p[1]-r[i][1]));
+buses.forEach(b=>{
+ const d='M'+b.route.map(p=>p.join(',')).join(' L');
+ b.segs=segLens(b.route);b.total=b.segs.reduce((a,c)=>a+c,0);
+ b.stopT=b.route.map((_,i)=>b.segs.slice(0,i).reduce((a,c)=>a+c,0)/b.total);
+ b.base=el('path',{d,fill:'none',stroke:b.color,'stroke-opacity':.25,'stroke-width':5,'stroke-linejoin':'round'},gR);
+ b.trav=el('path',{d,fill:'none',stroke:b.color,'stroke-width':5,'stroke-linejoin':'round','stroke-linecap':'round'},gR);
+ b.dots=b.route.map((p,j)=>{const end=j===0||j===b.route.length-1;
+  const c=el('circle',{cx:p[0],cy:p[1],r:end?7:5,fill:end?'#11834a':'#fff',stroke:end?'#fff':'#1b2430','stroke-width':2,class:'stopdot'},gS);
+  const tt=document.createElementNS(NS,'title');tt.textContent=b.line.stops[j]+' · Koridor '+b.line.no;c.appendChild(tt);return c});
+ const g=el('g',{style:'cursor:pointer'},gV);g.onclick=()=>select(b.id);
+ b.ring=el('circle',{r:16,fill:'none',stroke:b.color,'stroke-width':3,class:'ring',style:'display:none'},g);
+ b.body=el('g',{},g);busTop(b.body,b.color);
+ b.tag=el('g',{},g);
+ el('rect',{x:-16,y:-40,width:32,height:16,rx:4,fill:'#1b2430'},b.tag);
+ const tx=el('text',{y:-28,'font-size':11,'font-weight':700,fill:'#fff','text-anchor':'middle'},b.tag);tx.textContent='K'+b.line.no;
+ b.g=g;
+});
+function position(b){
+ let dist=b.t*b.total;
+ for(let i=0;i<b.segs.length;i++){const a=b.route[i],c=b.route[i+1],L=b.segs[i];
+  if(dist<=L){const r=dist/L;return [a[0]+(c[0]-a[0])*r,a[1]+(c[1]-a[1])*r,Math.atan2(c[1]-a[1],c[0]-a[0])*180/Math.PI+90,i]}dist-=L}
+ const p=b.route.at(-1),q=b.route.at(-2);return [p[0],p[1],Math.atan2(p[1]-q[1],p[0]-q[0])*180/Math.PI+90,b.segs.length];
+}
+function popText(b,txt){const [x,y]=position(b);const t=el('text',{x:x+14,y:y-14,'font-size':12,'font-weight':700,fill:'#11834a',class:'pop'},gV);t.textContent=txt;setTimeout(()=>t.remove(),1400)}
+function arrive(b,j){
+ const cap=caps[b.kind],last=j===b.route.length-1;
+ const off=last?b.pax:Math.min(b.pax,Math.floor(Math.random()*8));
+ const on=last?0:Math.min(cap-(b.pax-off),Math.floor(Math.random()*10));
+ b.pax=b.pax-off+on;b.status=1;b.wait=last?4000:b.dwellMs;b.atStop=j;
+ b.dots[j].classList.add('active');popText(b,last?`−${off} turun semua`:`+${on} / −${off}`);render();
+}
+let last=performance.now();
+function tick(now){
+ const dt=Math.min(now-last,100);last=now;
+ buses.forEach(b=>{
+  if(b.status===0){
+   b.t=Math.min(1,b.t+b.speed*dt);
+   if(b.t>=b.stopT[b.nextStop]){b.t=b.stopT[b.nextStop];arrive(b,b.nextStop);b.nextStop++}
+  }else if(b.status===1){
+   b.wait-=dt;
+   if(b.wait<=0){b.dots[b.atStop].classList.remove('active');
+    if(b.nextStop>=b.route.length){b.t=0;b.nextStop=1;b.pax=Math.floor(Math.random()*10)}
+    b.status=0;render()}
+  }
+  const [x,y,rot]=position(b);
+  b.g.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)})`);
+  b.body.setAttribute('transform',`rotate(${rot.toFixed(1)})${b.status===1?' scale(1.06)':''}`);
+  b.trav.setAttribute('stroke-dasharray',(b.t*b.total)+' '+(b.total+1));
+  const on=b.id===sel;b.base.setAttribute('stroke-opacity',on?.4:.15);b.trav.setAttribute('stroke-opacity',on?1:.35);
+  b.ring.style.display=on?'':'none';
+ });
+ updateDetail();
+ requestAnimationFrame(tick);
+}
+const STAT=['Jalan','Di halte','Ditahan'];
+const sideBus=(c,moving)=>`<svg class="busi" viewBox="0 0 52 26"><rect x="2" y="2" width="48" height="18" rx="4" fill="${c}"/><rect x="5" y="5" width="7" height="7" rx="1" fill="#fff"/><rect x="14" y="5" width="7" height="7" rx="1" fill="#fff"/><rect x="23" y="5" width="7" height="7" rx="1" fill="#fff"/><rect x="32" y="5" width="5" height="12" rx="1" fill="#ffffffaa"/><rect x="40" y="5" width="8" height="9" rx="1.5" fill="#cfe8ff"/><g class="wh"><circle cx="13" cy="21" r="4" fill="#1b2430"/><circle cx="13" cy="21" r="1.5" fill="#aaa"/></g><g class="wh"><circle cx="38" cy="21" r="4" fill="#1b2430"/><circle cx="38" cy="21" r="1.5" fill="#aaa"/></g></svg>`;
+const rt=l=>`<span class="rt" style="background:${l.color}">K${l.no}</span>`;
+function render(){
+ const q=$('#q').value.toLowerCase();
+ $('#list').innerHTML=buses.filter(b=>(filter==='all'||b.status==filter)&&(b.code+b.line.no+b.line.name+drivers[b.driver].name).toLowerCase().includes(q)).map(b=>
+  `<div class="veh ${b.id===sel?'sel':''} ${b.status===0?'moving':''}" data-bus="${b.id}">${sideBus(b.color)}
+  <div><b>${rt(b.line)}${b.line.name}</b><small>${b.code} · ${drivers[b.driver].name}</small></div><span class="badge s${b.status}">${STAT[b.status]}</span></div>`).join('');
+ document.querySelectorAll('[data-bus]').forEach(e=>e.onclick=()=>select(+e.dataset.bus));
+ renderRoster();key='';
+}
+let key='';
+function updateDetail(){
+ const b=buses[sel],k=sel+'|'+b.status+'|'+b.nextStop+'|'+b.driver+'|'+b.pax;
+ if(k!==key){
+  key=k;const cap=caps[b.kind],n=b.status===1?b.atStop:b.nextStop;
+  $('#detail').innerHTML=`<div class="drow">${sideBus(b.color)}
+   <div><div class="v">${rt(b.line)}${b.line.name} <span class="badge s${b.status}">${STAT[b.status]}</span></div><div class="k">${b.code} · ${drivers[b.driver].name} · ${b.priority}</div></div>
+   <div><div class="k">${b.status===1?'Menaikkan di':'Halte berikutnya'}</div><div class="v">${b.line.stops[Math.min(n,b.route.length-1)]}</div></div>
+   <div><div class="k">Penumpang</div><div class="v">${b.pax} / ${cap}</div></div>
+   <div><div class="k">Tiba di terminal</div><div class="v" id="deta"></div></div>
+   <div style="margin-left:auto;display:flex;gap:8px"><button class="btn ghost" id="pause">${b.status===2?'Lanjut':'Tahan'}</button><button class="btn" id="upd">Ubah perjalanan</button></div></div>
+   <div class="stages"><div class="bar" id="sbar"></div><svg class="mini" id="mini" viewBox="0 0 52 26">${sideBus(b.color).replace(/<\/?svg[^>]*>/g,'')}</svg>${b.line.stops.map((s,j)=>{const done=b.t>=b.stopT[j]-1e-6;return `<div class="stg ${done?'done':''} ${b.status===1&&j===b.atStop?'now':''}">${s}<br><small>${j===0?'Terminal':j===b.route.length-1?'Terminal':'Halte '+j}</small></div>`}).join('')}</div>`;
+  $('#upd').onclick=()=>openTrip(b.id);
+  $('#pause').onclick=()=>{if(b.status===2){b.status=0}else{if(b.atStop!=null)b.dots[b.atStop].classList.remove('active');b.status=2}render();toast(b.code+(b.status===2?' ditahan':' kembali beroperasi'))};
+ }
+ const rem=Math.round((1-b.t)*b.total/b.total/b.speed/1000/60*30+ (b.route.length-b.nextStop));
+ $('#deta').textContent=b.status===2?'—':rem+' mnt';
+ // stage bar: map t to stop index position
+ let j=0;while(j<b.stopT.length-1&&b.t>b.stopT[j+1])j++;
+ const f=j>=b.stopT.length-1?1:(b.t-b.stopT[j])/(b.stopT[j+1]-b.stopT[j]);
+ const st=$('#stages')||document.querySelector('.stages'),w=st.clientWidth-12,stepW=w/(b.stopT.length-1);
+ const px=Math.min(w,(j+f)*stepW);
+ $('#sbar').style.width=px+'px';$('#mini').style.left=(px-5)+'px';
+}
+function select(id){sel=id;render()}
+$('#q').oninput=render;
+$('#filters').onclick=e=>{if(!e.target.dataset.f)return;filter=e.target.dataset.f;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===e.target));render()};
+function renderRoster(){
+ $('#roster').innerHTML=drivers.map((d,i)=>{const b=buses.find(x=>x.driver===i),cap=caps[b.kind],pct=Math.round(b.pax/cap*100);
+  return `<tr><td><span class="av" style="background:${b.color}">${d.name.split(' ').map(w=>w[0]).join('')}</span>${d.name}</td>
+  <td>${b.code} <small style="color:#7a8494">${b.kind}</small></td><td>${rt(b.line)}${b.line.name}</td><td><span class="badge s${b.status}">${STAT[b.status]}</span></td>
+  <td>${d.shift}</td><td><span class="cap"><i style="width:${pct}%"></i></span>${pct}%</td><td>${cap-b.pax} kursi</td>
+  <td><button class="link" data-trip="${b.id}">Ubah</button></td></tr>`}).join('');
+ document.querySelectorAll('[data-trip]').forEach(x=>x.onclick=()=>openTrip(+x.dataset.trip));
+}
+let editing=null;
+function openTrip(id){const b=buses[id];editing=b;
+ $('#tripSub').textContent=`${b.code} · Koridor ${b.line.no} ${b.line.name}: ${b.line.stops[0]} → ${b.line.stops.at(-1)}`;
+ $('#fDriver').innerHTML=drivers.map((d,i)=>`<option value="${i}" ${i===b.driver?'selected':''}>${d.name}${i!==b.driver?' (tukar dengan '+buses.find(x=>x.driver===i).code+')':''}</option>`).join('');
+ $('#fDwell').value=b.dwellMs/1000;$('#fPri').value=b.priority;
+ $('#modal').classList.add('on')}
+$('#cancel').onclick=()=>$('#modal').classList.remove('on');
+$('#trip').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),b=editing;
+ const nd=+f.driver;if(nd!==b.driver){const other=buses.find(x=>x.driver===nd);[b.driver,other.driver]=[other.driver,b.driver]}
+ b.dwellMs=Math.max(1,Math.min(10,+f.dwell||2.5))*1000;b.priority=f.priority;
+ b.speed=b.priority==='Ekspres'?.00006:b.priority==='Terbatas'?.00005:.000038+(b.id%3)*.000006;
+ $('#modal').classList.remove('on');render();toast(`Perjalanan ${b.code} diperbarui`)};
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)}
+document.querySelectorAll('nav button').forEach(x=>x.onclick=()=>{document.querySelectorAll('nav button,.view').forEach(y=>y.classList.remove('on'));x.classList.add('on');$('#'+x.dataset.v).classList.add('on')});
+const clk=()=>$('#clock').textContent=new Date().toLocaleTimeString('id-ID');clk();setInterval(clk,1000);
+render();requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

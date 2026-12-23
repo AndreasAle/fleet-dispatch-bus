@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>Fleet reel</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;background:#000;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;color:#fff}
+.title{position:absolute;top:150px;width:100%;text-align:center;font-size:120px;font-weight:800;color:#ff3b30;letter-spacing:-2px}
+.title span{font-weight:300;opacity:.75;animation:wave 1.4s ease-in-out infinite;display:inline-block}
+.title span.r{animation-delay:.7s}
+@keyframes wave{50%{opacity:.25;transform:scale(1.1)}}
+.sub{position:absolute;top:300px;width:100%;text-align:center;font-size:34px;color:#c9ccd3}
+.frame{position:absolute;top:400px;left:20px;width:1040px;height:694px;border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 0 0 2px #222}
+iframe{width:1500px;height:1001px;border:0;transform:scale(.69333);transform-origin:0 0}
+.cursor{position:absolute;width:34px;height:34px;left:0;top:0;transition:transform .7s cubic-bezier(.5,0,.2,1);z-index:5;pointer-events:none}
+.cursor.tap:after{content:"";position:absolute;left:-14px;top:-14px;width:60px;height:60px;border-radius:50%;background:#ff3b3066;animation:tap .5s ease-out forwards}
+@keyframes tap{from{transform:scale(.3)}to{transform:scale(1.4);opacity:0}}
+.code{position:absolute;top:1150px;left:20px;width:1040px;height:520px;background:#16181d;border-radius:22px;padding:26px 0;box-shadow:0 0 0 2px #23262d}
+.bar{display:flex;align-items:center;gap:12px;padding:0 30px 20px;font-size:28px;color:#aab0bb}
+.bar i{width:18px;height:18px;border-radius:50%;display:inline-block}
+.lines{font:30px/1.6 ui-monospace,Menlo,monospace;transition:opacity .3s}
+.ln{display:flex;padding:0 30px;white-space:pre;transition:background .3s}
+.ln b{width:70px;color:#5a606c;font-weight:400;flex:none}
+.ln.hl{background:#ff3b301f;box-shadow:inset 5px 0 #ff3b30}
+.k{color:#ff7ab2}.s{color:#ffd479}.n{color:#a3e48c}.f{color:#7fd3ff}.c{color:#6c7280}
+.cap{position:absolute;top:1730px;width:100%;text-align:center;font-size:38px;font-weight:600;color:#eee}
+.cap small{display:block;font-size:28px;color:#8a909b;font-weight:400;margin-top:10px}
+</style></head>
+<body>
+<div class="title"><span>((</span> Fleet <span class="r">))</span></div>
+<div class="sub">Bus dispatch for San Francisco</div>
+<div class="frame" id="frame"><iframe id="app" src="index.html"></iframe>
+<svg class="cursor" id="cur" viewBox="0 0 24 24"><path d="M3 2l7 19 2.5-8 8-2.5z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg></div>
+<div class="code"><div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span id="file" style="margin-left:14px">index.html</span></div><div class="lines" id="lines"></div></div>
+<div class="cap">This bus map runs fully offline.<small>No API key · no map tiles · one HTML file</small></div>
+<script>
+{
+const snippets={
+ html:{file:'index.html',start:8,code:`<svg id="map" viewBox="-60 -40 940 780">
+</svg>
+<aside><h2>Buses</h2>
+  <div class="list" id="list"></div>
+</aside>
+<div class="detail" id="detail"></div>
+<script src="dispatch.js"><\/script>`},
+ tick:{file:'dispatch.js',start:212,code:`function tick(now){
+  buses.forEach(b => {
+    b.t = Math.min(1, b.t + b.speed * dt)
+    if (b.t >= b.stopT[b.nextStop])
+      arrive(b, b.nextStop++)
+    const [x, y, rot] = position(b)
+    b.body.setAttribute('transform',
+      'rotate(' + rot + ')')`},
+ arrive:{file:'dispatch.js',start:198,code:`function arrive(b, j){
+  const cap = caps[b.kind]
+  const off = Math.floor(Math.random() * 8)
+  const on = Math.min(cap - b.pax, 10)
+  b.pax = b.pax - off + on
+  b.status = 1  // at stop
+  popText(b, '+' + on + ' / -' + off)
+}`},
+ roster:{file:'dispatch.js',start:301,code:`function driverRow(d, i){
+  const b = buses.find(x => x.driver === i)
+  const cap = caps[b.kind]
+  const free = cap - b.pax
+  const pct = Math.round(b.pax / cap * 100)
+  return row(d.name, b.code, pct + '%',
+    free + ' seats')
+}`},
+ trip:{file:'dispatch.js',start:334,code:`$('#trip').onsubmit = (e) => {
+  e.preventDefault()
+  const f = Object.fromEntries(new FormData(e.target))
+  const other = buses.find(x => x.driver === +f.driver)
+  if (other !== b)
+    [b.driver, other.driver] =
+      [other.driver, b.driver]
+}`}};
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const hi=s=>esc(s).replace(/(\/\/.*$)|('[^']*')|\b(const|function|return|if|new)\b|\b(\d+)\b|(\w+)(?=\()/g,(m,c,s1,k,n,f)=>c?`<span class="c">${c}</span>`:s1?`<span class="s">${s1}</span>`:k?`<span class="k">${k}</span>`:n?`<span class="n">${n}</span>`:`<span class="f">${f}</span>`);
+const L=document.getElementById('lines');
+function show(name,line){const s=snippets[name];document.getElementById('file').textContent=s.file;
+ L.innerHTML=s.code.split('\n').map((t,i)=>`<div class="ln ${i===line?'hl':''}"><b>${s.start+i}</b><span>${hi(t)||' '}</span></div>`).join('')}
+function mark(line){[...L.children].forEach((e,i)=>e.classList.toggle('hl',i===line))}
+const app=document.getElementById('app'),cur=document.getElementById('cur'),S=.69333;
+const D=()=>app.contentDocument;
+function moveTo(sel,click){const e=D().querySelector(sel);if(!e)return;const r=e.getBoundingClientRect();
+ cur.style.transform=`translate(${(r.left+r.width/2)*S}px,${(r.top+r.height/2)*S}px)`;
+ if(click)setTimeout(()=>{cur.classList.remove('tap');void cur.offsetWidth;cur.classList.add('tap');e.click()},750)}
+const steps=[
+ [0,()=>{show('html',0);moveTo('#detail')}],
+ [1200,()=>mark(1)],[2200,()=>mark(6)],
+ [3200,()=>{show('tick',0);moveTo('[data-bus="1"]',true)}],
+ [4400,()=>mark(2)],[5400,()=>mark(3)],[6400,()=>mark(5)],
+ [7400,()=>{show('arrive',0);moveTo('[data-bus="3"]',true)}],
+ [8400,()=>mark(2)],[9400,()=>mark(4)],[10400,()=>mark(6)],
+ [11400,()=>{show('roster',0);moveTo('nav button[data-v="drivers"]',true)}],
+ [12600,()=>mark(3)],[13600,()=>mark(4)],
+ [14600,()=>{show('trip',0);moveTo('[data-trip="2"]',true)}],
+ [15800,()=>{mark(2);const s=D().getElementById('fDriver');s.value='4'}],
+ [16800,()=>{mark(3);moveTo('#trip .btn:not(.ghost)',true)}],
+ [18000,()=>{mark(5);moveTo('nav button[data-v="dispatch"]',true)}],
+ [19400,()=>{show('tick',5);moveTo('[data-bus="2"]',true)}],
+ [20600,()=>mark(6)],[21800,()=>{mark(0);moveTo('[data-bus="0"]',true)}]];
+app.onload=()=>{window.reelStart=performance.now();steps.forEach(([t,f])=>setTimeout(f,t))};
+}
+</script>
+</body></html>
